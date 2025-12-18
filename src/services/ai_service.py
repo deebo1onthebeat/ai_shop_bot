@@ -1,4 +1,4 @@
-# src/services/ai_service.py
+import json
 import os
 from google import genai
 from src.config import settings
@@ -7,46 +7,47 @@ class AIService:
     def __init__(self):
         self.client = genai.Client(api_key=settings.GOOGLE_API_KEY)
         self.model_name = "gemini-2.5-flash"
-        # Путь к файлу с данными
-        self.info_path = "data/about.txt"
+        self.menu_path = "data/menu.json"
 
-    def _load_business_info(self) -> str:
-        """Читает текст из файла about.txt"""
+    def get_menu_data(self):
+        """Читает JSON файл и возвращает словарь"""
         try:
-            if not os.path.exists(self.info_path):
-                return "Информация о компании временно недоступна."
-            
-            # encoding='utf-8' обязателен для русских букв!
-            with open(self.info_path, "r", encoding="utf-8") as f:
-                return f.read()
+            with open(self.menu_path, "r", encoding="utf-8") as f:
+                return json.load(f)
         except Exception as e:
-            print(f"Ошибка чтения файла: {e}")
-            return "Ошибка загрузки данных."
+            print(f"Error loading menu: {e}")
+            return []
+
+    def _menu_to_text(self):
+        """Превращает JSON меню в текст для Нейросети"""
+        data = self.get_menu_data()
+        text = "НАШЕ МЕНЮ:\n"
+        for category in data:
+            text += f"\nКатегория {category['category']}:\n"
+            for item in category['items']:
+                text += f"- {item['name']} ({item['price']}р). Состав: {item['description']}\n"
+        return text
 
     async def get_response(self, user_message: str) -> str:
-        # 1. Загружаем актуальную инфу из файла (каждый раз новую!)
-        business_info = self._load_business_info()
-
-        # 2. Формируем промпт
+        menu_text = self._menu_to_text()
+        
         prompt = f"""
-        Роль: Ты умный менеджер продаж.
+        Ты — дерзкий и веселый помощник в стрит-фуд кафе "Urban Food".
+        Твоя цель: помочь клиенту выбрать еду и продать побольше.
         
-        ВОТ ИНФОРМАЦИЯ О КОМПАНИИ (Используй её для ответов):
-        {business_info}
+        {menu_text}
         
-        ВОПРОС КЛИЕНТА: {user_message}
+        Если клиент спрашивает совет — предлагай конкретные блюда из меню.
+        Отвечай коротко, используй эмодзи. Не используй Markdown (звездочки).
         
-        Отвечай полезно, кратко и продавай. Если чего-то нет в файле — так и скажи.
+        Вопрос клиента: {user_message}
         """
-        
         try:
             response = self.client.models.generate_content(
-                model=self.model_name,
-                contents=prompt
+                model=self.model_name, contents=prompt
             )
             return response.text
-        except Exception as e:
-            print(f"AI Error: {e}")
-            return "Извините, я задумался. Повторите вопрос."
+        except Exception:
+            return "Что-то я завис. Спроси попозже!"
 
 ai_service = AIService()

@@ -1,21 +1,124 @@
 const tg = window.Telegram.WebApp;
 tg.expand();
+tg.enableClosingConfirmation();
 
-// 👇 БЕРЕМ ССЫЛКУ ИЗ HTML (которую туда положил Python)
 const API_BASE = window.SERVER_URL;
 
-// Проверка на всякий случай
-if (!API_BASE || API_BASE.includes("{{")) {
-    console.error("Critical Error: SERVER_URL not set!");
+// Глобальные переменные
+let menuData = [];
+let cart = {};
+
+// 1. ЗАГРУЗКА: Качаем меню при старте
+window.onload = async function() {
+    try {
+        const res = await fetch(`${API_BASE}/menu`, {
+            headers: { 'ngrok-skip-browser-warning': 'true' }
+        });
+        if (!res.ok) throw new Error('Ошибка загрузки меню');
+        
+        menuData = await res.json();
+        renderCatalog(menuData);
+    } catch (e) {
+        document.getElementById('loader').innerHTML = "Ошибка загрузки :(<br>" + e.message;
+        console.error(e);
+    }
+};
+
+// 2. ОТРИСОВКА КАТАЛОГА
+function renderCatalog(data) {
+    const catalogDiv = document.getElementById('catalog');
+    const loader = document.getElementById('loader');
+    loader.style.display = 'none';
+
+    data.forEach(category => {
+        const title = document.createElement('div');
+        title.className = 'category-title';
+        title.innerText = category.category;
+        catalogDiv.appendChild(title);
+
+        const grid = document.createElement('div');
+        grid.className = 'grid';
+
+        category.items.forEach(item => {
+            const card = document.createElement('div');
+            card.className = 'card';
+            // Путь к картинке
+            const imgSrc = `/static/images/${item.image}`;
+            
+            // Верстка карточки
+            card.innerHTML = `
+                <div class="img-container" onclick="showProductDetails('${item.id}')">
+                    <img src="${imgSrc}" alt="${item.name}" onerror="this.src='https://placehold.co/400x300?text=No+Image'">
+                </div>
+                <div class="card-info">
+                    <div class="card-name">${item.name}</div>
+                    <div class="card-desc">${item.description}</div>
+                    <div class="card-footer">
+                        <div class="price">${item.price}₽</div>
+                        <button class="add-btn" onclick="addToCart('${item.id}')">В корзину</button>
+                    </div>
+                </div>
+            `;
+            grid.appendChild(card);
+        });
+        catalogDiv.appendChild(grid);
+    });
+}
+
+// 3. ФУНКЦИЯ: "Провалиться в товар" (Пока просто алерт, позже сделаем красиво)
+function showProductDetails(id) {
+    // Находим товар в базе
+    let product;
+    menuData.forEach(cat => {
+        const found = cat.items.find(i => i.id === id);
+        if (found) product = found;
+    });
+
+    if (product) {
+        tg.showPopup({
+            title: product.name,
+            message: `${product.description}\n\nЦена: ${product.price}₽`,
+            buttons: [{type: "ok"}]
+        });
+    }
+}
+
+// 4. КОРЗИНА
+function addToCart(id) {
+    if (!cart[id]) cart[id] = 0;
+    cart[id]++;
+    updateCartBadge();
+    tg.HapticFeedback.impactOccurred('light'); // Вибрация
+}
+
+function updateCartBadge() {
+    let total = 0;
+    for (let key in cart) total += cart[key];
+    document.getElementById('cart-count').innerText = total;
+    
+    if (total > 0) {
+        tg.MainButton.text = `Оформить заказ (${total} шт)`;
+        tg.MainButton.show();
+    } else {
+        tg.MainButton.hide();
+    }
+}
+
+tg.MainButton.onClick(() => {
+    tg.showAlert("Заказ отправлен повару! (Демо режим)");
+});
+
+// 5. ЧАТ С НЕЙРОСЕТЬЮ
+function toggleChat() {
+    document.getElementById('chat-modal').classList.toggle('open');
 }
 
 async function sendMessage() {
-    const input = document.getElementById('user-input');
+    const input = document.getElementById('chat-input');
     const text = input.value.trim();
     if (!text) return;
 
-    // Сообщение пользователя выводим как есть (текст)
-    appendMessage(text, 'user');
+    appendMsg(text, 'user');
     input.value = '';
 
     try {
@@ -23,44 +126,34 @@ async function sendMessage() {
             method: 'POST',
             headers: { 
                 'Content-Type': 'application/json',
-                'ngrok-skip-browser-warning': 'true'
+                'ngrok-skip-browser-warning': 'true' 
             },
-            body: JSON.stringify({ 
-                message: text 
-            })
+            body: JSON.stringify({ message: text })
         });
+        
+        if (!response.ok) throw new Error('Ошибка сервера');
 
-        if (!response.ok) throw new Error('Network error');
-        
         const data = await response.json();
-        
-        // Ответ бота выводим с форматированием (HTML)
-        appendMessage(data.response, 'bot');
+        appendMsg(data.response, 'bot');
         
     } catch (error) {
-        appendMessage("Ошибка соединения...", 'bot');
+        appendMsg("Ошибка связи с мозгом... 😔", 'bot');
         console.error(error);
     }
 }
 
-function appendMessage(text, sender) {
-    const container = document.getElementById('chat-container');
+function appendMsg(text, sender) {
+    const box = document.getElementById('chat-box');
     const div = document.createElement('div');
-    div.className = `message ${sender}`;
-
-    if (sender === 'bot') {
-        try {
-            div.innerHTML = marked.parse(text);
-        } catch (e) {
-            // Если вдруг библиотека не подключена, выводим как текст
-            console.error("Библиотека marked не найдена!", e);
-            div.innerText = text;
-        }
+    div.className = `msg ${sender}`;
+    
+    // Если есть marked - используем его, если нет - текст
+    if (sender === 'bot' && typeof marked !== 'undefined') {
+        div.innerHTML = marked.parse(text);
     } else {
-        // Сообщения юзера всегда выводим как текст (для безопасности)
         div.innerText = text;
     }
-
-    container.appendChild(div);
-    container.scrollTop = container.scrollHeight;
+    
+    box.appendChild(div);
+    box.scrollTop = box.scrollHeight;
 }

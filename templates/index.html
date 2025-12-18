@@ -2,36 +2,107 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
-    <title>AI Store</title>
+    <title>Urban Food</title>
     <style>
-        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background-color: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #000); margin: 0; display: flex; flex-direction: column; height: 100vh; }
-        #chat-container { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 8px; }
-        .message { padding: 10px 14px; border-radius: 12px; max-width: 85%; font-size: 15px; line-height: 1.4; }
-        .bot { background: var(--tg-theme-secondary-bg-color, #f2f2f2); align-self: flex-start; border-bottom-left-radius: 2px; }
-        .user { background: var(--tg-theme-button-color, #3390ec); color: var(--tg-theme-button-text-color, #fff); align-self: flex-end; border-bottom-right-radius: 2px; }
-        #input-area { padding: 10px; display: flex; gap: 8px; border-top: 1px solid var(--tg-theme-hint-color, #ccc); background: var(--tg-theme-bg-color, #fff); }
-        input { flex: 1; padding: 10px 15px; border-radius: 20px; border: 1px solid var(--tg-theme-hint-color, #ccc); outline: none; background: var(--tg-theme-secondary-bg-color, #f2f2f2); color: var(--tg-theme-text-color, #000); }
-        button { width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--tg-theme-button-color, #3390ec); color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; }
-    </style>
+        :root {
+            --bg-color: #121212;
+            --card-bg: #1e1e1e;
+            --text-primary: #ffffff;
+            --text-secondary: #aaaaaa;
+            --accent: #f39c12; /* Оранжевый стрит-фуд цвет */
+            --green: #2ecc71;
+        }
+        body { margin: 0; padding: 0; background-color: var(--bg-color); color: var(--text-primary); font-family: -apple-system, sans-serif; -webkit-tap-highlight-color: transparent; padding-bottom: 80px; }
+        
+        /* Шапка */
+        header { padding: 15px; background: rgba(18,18,18,0.95); position: sticky; top: 0; z-index: 100; backdrop-filter: blur(10px); border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; }
+        h1 { margin: 0; font-size: 20px; font-weight: 800; }
+        
+        /* Сетка товаров */
+        .category-title { padding: 20px 15px 10px; font-size: 22px; font-weight: bold; color: var(--accent); }
+        .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 10px; }
+        .card { background: var(--card-bg); border-radius: 15px; overflow: hidden; display: flex; flex-direction: column; }
+        .card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; }
+        .card-info { padding: 10px; flex: 1; display: flex; flex-direction: column; }
+        .card-name { font-weight: 600; font-size: 14px; margin-bottom: 5px; }
+        
+        /* 👇 ИСПРАВЛЕНИЕ ЗДЕСЬ 👇 */
+        .card-desc { 
+            font-size: 11px; 
+            color: var(--text-secondary); 
+            margin-bottom: 10px; 
+            flex: 1; 
+            display: -webkit-box; 
+            -webkit-line-clamp: 3;  /* Для старых браузеров */
+            line-clamp: 3;          /* Стандарт (убирает предупреждение) */
+            -webkit-box-orient: vertical; 
+            overflow: hidden; 
+        }
+        /* 👆 ------------------ 👆 */
 
-    <!-- 👇 МАГИЯ PYTHON: Получаем ссылку из .env 👇 -->
-    <script>
-        // Python заменит {{ api_url }} на реальную ссылку перед отправкой
-        window.SERVER_URL = "{{ api_url }}";
-    </script>
-    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+        .card-footer { display: flex; justify-content: space-between; align-items: center; margin-top: auto; }
+        .price { font-weight: bold; font-size: 15px; }
+        .add-btn { background: var(--accent); color: #000; border: none; padding: 6px 12px; border-radius: 8px; font-weight: bold; cursor: pointer; }
+
+        /* Плавающие кнопки */
+        .fab-container { position: fixed; bottom: 20px; right: 20px; display: flex; flex-direction: column; gap: 10px; z-index: 200; }
+        .fab { width: 50px; height: 50px; border-radius: 50%; border: none; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.5); cursor: pointer; transition: transform 0.1s; }
+        .fab:active { transform: scale(0.9); }
+        .fab-chat { background: linear-gradient(135deg, #667eea, #764ba2); color: white; }
+        .fab-cart { background: var(--green); color: white; position: relative; }
+        .badge { position: absolute; top: -5px; right: -5px; background: red; color: white; font-size: 11px; padding: 2px 6px; border-radius: 10px; border: 2px solid var(--bg-color); }
+
+        /* Модалка Чата */
+        #chat-modal { position: fixed; bottom: -100%; left: 0; width: 100%; height: 80vh; background: var(--card-bg); border-radius: 20px 20px 0 0; transition: bottom 0.3s; z-index: 300; display: flex; flex-direction: column; box-shadow: 0 -5px 20px rgba(0,0,0,0.5); }
+        #chat-modal.open { bottom: 0; }
+        .chat-header { padding: 15px; border-bottom: 1px solid #333; display: flex; justify-content: space-between; align-items: center; font-weight: bold; }
+        .close-btn { background: none; border: none; color: #fff; font-size: 24px; cursor: pointer; }
+        #chat-box { flex: 1; overflow-y: auto; padding: 15px; display: flex; flex-direction: column; gap: 10px; }
+        .msg { padding: 10px 14px; border-radius: 12px; max-width: 80%; font-size: 14px; line-height: 1.4; }
+        .msg.bot { background: #333; align-self: flex-start; }
+        .msg.user { background: var(--accent); color: #000; align-self: flex-end; }
+        #chat-input-area { padding: 10px; display: flex; gap: 10px; border-top: 1px solid #333; background: var(--card-bg); }
+        #chat-input { flex: 1; padding: 10px; border-radius: 15px; border: 1px solid #444; background: #121212; color: #fff; outline: none; }
+        
+        /* Спиннер загрузки */
+        #loader { text-align: center; padding: 50px; color: var(--text-secondary); }
+    </style>
+    <script>window.SERVER_URL = "{{ api_url }}";</script>
 </head>
 <body>
-    <div id="chat-container">
-        <div class="message bot">Привет! Я готов помочь вам с выбором.</div>
+
+<header>
+    <h1>🔥 Urban Food</h1>
+</header>
+
+<div id="loader">Загружаем вкусняшки...</div>
+<div id="catalog"></div>
+
+<!-- Кнопки справа внизу -->
+<div class="fab-container">
+    <button class="fab fab-chat" onclick="toggleChat()">✨</button>
+    <button class="fab fab-cart" onclick="tg.showAlert('Корзина пока в разработке, но ты нажал!')">
+        🛒 <span class="badge" id="cart-count">0</span>
+    </button>
+</div>
+
+<!-- Окно чата -->
+<div id="chat-modal">
+    <div class="chat-header">
+        <span>AI Помощник</span>
+        <button class="close-btn" onclick="toggleChat()">×</button>
     </div>
-    <div id="input-area">
-        <input type="text" id="user-input" placeholder="Ваш вопрос..." autocomplete="off">
-        <button onclick="sendMessage()">➤</button>
+    <div id="chat-box">
+        <div class="msg bot">Привет! Не знаешь что выбрать? Спроси меня! 🍔</div>
     </div>
-    <!-- 👇 Путь теперь ведет в папку static 👇 -->
-    <script src="/static/script.js"></script>
+    <div id="chat-input-area">
+        <input type="text" id="chat-input" placeholder="Что посоветуешь?" autocomplete="off">
+        <button class="add-btn" onclick="sendMessage()">➤</button>
+    </div>
+</div>
+
+<script src="/static/script.js"></script>
 </body>
 </html>

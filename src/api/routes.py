@@ -8,3 +8,8 @@ router = APIRouter()
 async def chat_endpoint(request: ChatRequest):
     answer = await ai_service.get_response(request.message)
     return ChatResponse(response=answer)
+
+# 👇 НОВЫЙ МАРШРУТ: Отдает меню сайту
+@router.get("/menu")
+async def get_menu():
+    return ai_service.get_menu_data()
